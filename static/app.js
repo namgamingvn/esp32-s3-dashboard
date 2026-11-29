@@ -1,23 +1,44 @@
 const state = {
   ws: null,
-  autoSimTimer: null,
   chart: null,
   maxChartPoints: 25,
   activeTab: "sensor-history",
+  chartMode: "live", // "live" | "compare"
+  historyItems: [],
+  analytics: null,
 };
 
 const el = (id) => document.getElementById(id);
+
+const AI_STATUS_META = {
+  initializing: { label: "Đang khởi tạo (< 30 phút)", cls: "initializing" },
+  ready_30m: { label: "Đã đủ 30 phút dữ liệu", cls: "ready_30m" },
+  success: { label: "Inference thành công", cls: "success" },
+  error: { label: "Lỗi suy luận", cls: "error" },
+};
 
 function showToast(message) {
   const toast = el("toast");
   toast.textContent = message;
   toast.classList.add("show");
   clearTimeout(showToast._timer);
-  showToast._timer = setTimeout(() => toast.classList.remove("show"), 2600);
+  showToast._timer = setTimeout(() => toast.classList.remove("show"), 2800);
+}
+
+function fmtNum(val, digits = 1, suffix = "") {
+  if (val === null || val === undefined || Number.isNaN(Number(val))) return "N/A";
+  return `${Number(val).toFixed(digits)}${suffix}`;
+}
+
+function fmtPair(a, b, digits = 2, sep = " / ") {
+  const sa = a === null || a === undefined ? "N/A" : Number(a).toFixed(digits);
+  const sb = b === null || b === undefined ? "N/A" : Number(b).toFixed(digits);
+  if (sa === "N/A" && sb === "N/A") return "N/A";
+  return `${sa}${sep}${sb}`;
 }
 
 function formatTime(isoStr) {
-  if (!isoStr) return "--";
+  if (!isoStr) return "N/A";
   const d = new Date(isoStr);
   if (Number.isNaN(d.getTime())) return isoStr;
   return d.toLocaleString("vi-VN", {
@@ -31,7 +52,7 @@ function formatTime(isoStr) {
 }
 
 function formatShortTime(isoStr) {
-  if (!isoStr) return "--";
+  if (!isoStr) return "N/A";
   const d = new Date(isoStr);
   if (Number.isNaN(d.getTime())) return isoStr;
   return d.toLocaleTimeString("vi-VN", {
@@ -40,6 +61,13 @@ function formatShortTime(isoStr) {
     minute: "2-digit",
     second: "2-digit",
   });
+}
+
+function statusMeta(statusKey) {
+  if (!statusKey || !AI_STATUS_META[statusKey]) {
+    return { label: "N/A", cls: "na" };
+  }
+  return AI_STATUS_META[statusKey];
 }
 
 function initChart() {
@@ -59,6 +87,7 @@ function initChart() {
           pointStyle: "circle",
           pointRadius: 3,
           pointHoverRadius: 5,
+          spanGaps: false,
           yAxisID: "yTemp",
         },
         {
@@ -71,6 +100,7 @@ function initChart() {
           pointStyle: "triangle",
           pointRadius: 3.5,
           pointHoverRadius: 5.5,
+          spanGaps: false,
           yAxisID: "yTemp",
         },
         {
@@ -83,6 +113,7 @@ function initChart() {
           pointStyle: "rect",
           pointRadius: 3,
           pointHoverRadius: 5,
+          spanGaps: false,
           yAxisID: "yHum",
         },
         {
@@ -95,6 +126,7 @@ function initChart() {
           pointStyle: "rectRot",
           pointRadius: 3.5,
           pointHoverRadius: 5.5,
+          spanGaps: false,
           yAxisID: "yHum",
         },
       ],
@@ -143,7 +175,12 @@ function initChart() {
 
 function updateDelta(elementId, currentVal, predVal, unit) {
   const target = el(elementId);
-  const diff = predVal - currentVal;
+  if (currentVal == null || predVal == null) {
+    target.className = "delta neutral";
+    target.textContent = "Chênh lệch: N/A";
+    return;
+  }
+  const diff = Number(predVal) - Number(currentVal);
   const sign = diff > 0 ? "+" : "";
   target.className = "delta " + (diff > 0.15 ? "up" : diff < -0.15 ? "down" : "neutral");
   const trendText = diff > 0.15 ? "Tăng" : diff < -0.15 ? "Giảm" : "Ổn định";
@@ -151,28 +188,77 @@ function updateDelta(elementId, currentVal, predVal, unit) {
 }
 
 function renderLatestReading(reading) {
-  if (!reading) return;
-  el("valTemp").textContent = Number(reading.temperature).toFixed(1);
-  el("valHum").textContent = Number(reading.humidity).toFixed(1);
-  el("valPredTemp").textContent = Number(reading.pred_temp_15m).toFixed(1);
-  el("valPredHum").textContent = Number(reading.pred_humidity_15m).toFixed(1);
-  el("valAiLabel").textContent = reading.ai_label || "Ổn định";
+  if (!reading) {
+    el("valTemp").textContent = "N/A";
+    el("valHum").textContent = "N/A";
+    el("valPredTemp").textContent = "N/A";
+    el("valPredHum").textContent = "N/A";
+    el("valAiStatus").textContent = "N/A";
+    el("valAiStatus").className = "ai-status-pill na";
+    el("valAiLabel").textContent = "Chưa nhận dữ liệu từ ESP32-S3";
+    el("valInferenceMs").textContent = "N/A";
+    el("valModelType").textContent = "N/A";
+    el("valModelVersion").textContent = "N/A";
+    el("valModelSize").textContent = "N/A";
+    el("valRamUsage").textContent = "N/A";
+    el("valFreeRam").textContent = "N/A";
+    el("valInfRam").textContent = "N/A";
+    el("valLastUpdated").textContent = "N/A";
+    updateDelta("deltaTemp", null, null, "°C");
+    updateDelta("deltaHum", null, null, "%");
+    return;
+  }
+
+  el("valTemp").textContent = fmtNum(reading.temperature, 1);
+  el("valHum").textContent = fmtNum(reading.humidity, 1);
+  el("valPredTemp").textContent = fmtNum(reading.pred_temp_15m, 1);
+  el("valPredHum").textContent = fmtNum(reading.pred_humidity_15m, 1);
   el("valLastUpdated").textContent = `${formatTime(reading.created_at)} (${reading.device_id})`;
 
   updateDelta("deltaTemp", reading.temperature, reading.pred_temp_15m, "°C");
   updateDelta("deltaHum", reading.humidity, reading.pred_humidity_15m, "%");
+
+  // AI Status
+  const meta = statusMeta(reading.ai_status);
+  const statusEl = el("valAiStatus");
+  statusEl.textContent = meta.label;
+  statusEl.className = `ai-status-pill ${meta.cls}`;
+
+  if (reading.ai_status === "error" && reading.ai_error_message) {
+    el("valAiLabel").textContent = `Lỗi: ${reading.ai_error_message}`;
+  } else {
+    el("valAiLabel").textContent = reading.ai_label || "N/A";
+  }
+
+  // Inference time
+  el("valInferenceMs").textContent =
+    reading.inference_time_ms != null ? `${Number(reading.inference_time_ms).toFixed(2)} ms` : "N/A";
+
+  // Model info
+  el("valModelType").textContent = reading.model_type || "N/A";
+  el("valModelVersion").textContent = reading.model_version || "N/A";
+  el("valModelSize").textContent =
+    reading.model_size_kb != null ? `${Number(reading.model_size_kb).toFixed(1)} KB` : "N/A";
+
+  // RAM info
+  const freeRamStr = reading.free_ram_kb != null ? `${Number(reading.free_ram_kb).toFixed(1)} KB` : "N/A";
+  const infRamStr = reading.inference_ram_kb != null ? `${Number(reading.inference_ram_kb).toFixed(1)} KB` : "N/A";
+  el("valFreeRam").textContent = freeRamStr;
+  el("valInfRam").textContent = infRamStr;
+  el("valRamUsage").textContent =
+    freeRamStr === "N/A" && infRamStr === "N/A" ? "N/A" : `${freeRamStr} / ${infRamStr}`;
 }
 
 function renderStats(stats) {
   if (!stats) return;
   el("statTotalRecords").textContent = stats.total_records ?? 0;
   el("statTotalLogs").textContent = stats.total_device_logs ?? 0;
-  el("statAvgTemp").textContent = stats.avg_temp != null ? stats.avg_temp : "--";
+  el("statAvgTemp").textContent = stats.avg_temp != null ? `${stats.avg_temp}°C` : "N/A";
   el("statMinMaxTemp").textContent =
-    stats.min_temp != null ? `${stats.min_temp}° / ${stats.max_temp}°` : "--";
-  el("statAvgHum").textContent = stats.avg_humidity != null ? stats.avg_humidity : "--";
+    stats.min_temp != null ? `${stats.min_temp}° / ${stats.max_temp}°` : "N/A";
+  el("statAvgHum").textContent = stats.avg_humidity != null ? `${stats.avg_humidity}%` : "N/A";
   el("statMinMaxHum").textContent =
-    stats.min_humidity != null ? `${stats.min_humidity}% / ${stats.max_humidity}%` : "--";
+    stats.min_humidity != null ? `${stats.min_humidity}% / ${stats.max_humidity}%` : "N/A";
 }
 
 function renderDevices(devices) {
@@ -194,60 +280,137 @@ function renderDevices(devices) {
   });
 }
 
-function pushChartPoint(reading) {
-  if (!state.chart || !reading) return;
-  const chart = state.chart;
-  chart.data.labels.push(formatShortTime(reading.created_at));
-  chart.data.datasets[0].data.push(reading.temperature);
-  chart.data.datasets[1].data.push(reading.pred_temp_15m);
-  chart.data.datasets[2].data.push(reading.humidity);
-  chart.data.datasets[3].data.push(reading.pred_humidity_15m);
+function renderAnalytics(analytics) {
+  state.analytics = analytics || null;
+  if (!analytics) return;
 
-  while (chart.data.labels.length > state.maxChartPoints) {
-    chart.data.labels.shift();
-    chart.data.datasets.forEach((ds) => ds.data.shift());
+  const ev = analytics.evaluation || {};
+  el("valMaeTemp").textContent = ev.mae_temp != null ? `${Number(ev.mae_temp).toFixed(3)} °C` : "N/A";
+  el("valRmseTemp").textContent = ev.rmse_temp != null ? `${Number(ev.rmse_temp).toFixed(3)} °C` : "N/A";
+  el("valMaeHum").textContent = ev.mae_humidity != null ? `${Number(ev.mae_humidity).toFixed(3)} %` : "N/A";
+  el("valRmseHum").textContent = ev.rmse_humidity != null ? `${Number(ev.rmse_humidity).toFixed(3)} %` : "N/A";
+  el("valMatchedPairs").textContent = ev.matched_pairs ?? 0;
+
+  const badge = el("evalSourceBadge");
+  if (ev.eval_source === "official_evaluation") {
+    badge.textContent = `Đánh giá mô hình (${ev.active_model_type || "FP32/INT8"})`;
+    badge.className = "badge badge-live";
+  } else if (ev.eval_source === "online_15m_pairs") {
+    badge.textContent = "Ghép cặp thực tế +15p";
+    badge.className = "badge badge-ai";
+  } else {
+    badge.textContent = "Chưa có dữ liệu (N/A)";
+    badge.className = "badge badge-neutral";
   }
-  chart.update("none");
+
+  // Render FP32 vs INT8 table
+  const cmp = analytics.comparison || {};
+  ["fp32", "int8"].forEach((key) => {
+    const m = cmp[key.toUpperCase()] || {};
+    el(`cmp-${key}-version`).textContent = m.model_version || "N/A";
+    el(`cmp-${key}-size`).textContent =
+      m.model_size_kb != null ? `${Number(m.model_size_kb).toFixed(1)} KB` : "N/A";
+    el(`cmp-${key}-ms`).textContent =
+      m.avg_inference_ms != null ? `${Number(m.avg_inference_ms).toFixed(2)} ms` : "N/A";
+    el(`cmp-${key}-ram`).textContent = fmtPair(m.inference_ram_kb, m.free_ram_kb, 1);
+    el(`cmp-${key}-temp-err`).textContent = fmtPair(m.mae_temp, m.rmse_temp, 3);
+    el(`cmp-${key}-hum-err`).textContent = fmtPair(m.mae_humidity, m.rmse_humidity, 3);
+    el(`cmp-${key}-samples`).textContent = m.sample_count ? String(m.sample_count) : "N/A";
+  });
+
+  if (state.chartMode === "compare") {
+    renderActiveChart();
+  }
 }
 
-function setChartFromHistory(items) {
+function renderActiveChart() {
   if (!state.chart) return;
-  const ordered = [...items].reverse().slice(-state.maxChartPoints);
   const chart = state.chart;
-  chart.data.labels = ordered.map((r) => formatShortTime(r.created_at));
-  chart.data.datasets[0].data = ordered.map((r) => r.temperature);
-  chart.data.datasets[1].data = ordered.map((r) => r.pred_temp_15m);
-  chart.data.datasets[2].data = ordered.map((r) => r.humidity);
-  chart.data.datasets[3].data = ordered.map((r) => r.pred_humidity_15m);
-  chart.update();
+  const emptyBox = el("chartEmptyNotice");
+  const emptyText = el("chartEmptyText");
+
+  if (state.chartMode === "live") {
+    el("chartTitle").textContent = "Biểu đồ cảm biến & Dự báo AI (+15 phút)";
+    el("chartSubtitle").textContent =
+      "Theo dõi Nhiệt độ / Độ ẩm thực tế và dự báo 15 phút nhận từ ESP32-S3";
+
+    const ordered = [...state.historyItems].reverse().slice(-state.maxChartPoints);
+    if (ordered.length === 0) {
+      chart.data.labels = [];
+      chart.data.datasets.forEach((ds) => (ds.data = []));
+      chart.update();
+      emptyText.textContent = "Chưa có dữ liệu cảm biến thực tế từ ESP32-S3.";
+      emptyBox.classList.remove("hidden");
+      return;
+    }
+
+    emptyBox.classList.add("hidden");
+    chart.data.labels = ordered.map((r) => formatShortTime(r.created_at));
+    chart.data.datasets[0].data = ordered.map((r) => r.temperature);
+    chart.data.datasets[1].data = ordered.map((r) => r.pred_temp_15m);
+    chart.data.datasets[2].data = ordered.map((r) => r.humidity);
+    chart.data.datasets[3].data = ordered.map((r) => r.pred_humidity_15m);
+    chart.update();
+  } else {
+    el("chartTitle").textContent = "So sánh Dự báo AI vs Thực tế sau 15 phút";
+    el("chartSubtitle").textContent =
+      "Ghép đúng cặp giá trị dự báo lúc t với giá trị cảm biến thực tế đo được lúc t + 15 phút";
+
+    const pairs = (state.analytics?.forecast_vs_actual || []).slice(-state.maxChartPoints);
+    if (pairs.length === 0) {
+      chart.data.labels = [];
+      chart.data.datasets.forEach((ds) => (ds.data = []));
+      chart.update();
+      emptyText.textContent =
+        "Chưa đủ cặp dữ liệu cách nhau 15 phút (t và t+15p) để vẽ biểu đồ đối chiếu dự báo vs thực tế.";
+      emptyBox.classList.remove("hidden");
+      return;
+    }
+
+    emptyBox.classList.add("hidden");
+    chart.data.labels = pairs.map((p) => formatShortTime(p.target_time));
+    chart.data.datasets[0].data = pairs.map((p) => p.actual_temp);
+    chart.data.datasets[1].data = pairs.map((p) => p.pred_temp_15m);
+    chart.data.datasets[2].data = pairs.map((p) => p.actual_humidity);
+    chart.data.datasets[3].data = pairs.map((p) => p.pred_humidity_15m);
+    chart.update();
+  }
 }
 
 function ledBadge(label, isOn) {
-  return `<span class="pill ${isOn ? "pill-on" : "pill-off"}">${label}: ${isOn ? "ON" : "OFF"}</span>`;
+  return `<span class="pill ${isOn ? "pill-on" : "pill-off"}">${label}:${isOn ? "ON" : "OFF"}</span>`;
 }
 
 function renderSensorHistoryTable(items) {
   const tbody = el("sensorHistoryBody");
   if (!items || items.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="9" class="empty-cell">Chưa có dữ liệu lịch sử.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="12" class="empty-cell">Chưa có dữ liệu thực nghiệm trong CSDL.</td></tr>`;
     return;
   }
   tbody.innerHTML = items
-    .map(
-      (r) => `
+    .map((r) => {
+      const st = statusMeta(r.ai_status);
+      const modelStr = r.model_type
+        ? `${r.model_type}${r.model_version ? ` (${r.model_version})` : ""}`
+        : "N/A";
+      const ramStr = fmtPair(r.free_ram_kb, r.inference_ram_kb, 1);
+      return `
       <tr>
-        <td>#${r.id}</td>
-        <td>${formatTime(r.created_at)}</td>
+        <td class="mono">#${r.id}</td>
+        <td class="mono">${formatTime(r.created_at)}</td>
         <td>${r.device_id}</td>
-        <td><strong>${Number(r.temperature).toFixed(1)}°C</strong></td>
-        <td><strong>${Number(r.humidity).toFixed(1)}%</strong></td>
-        <td>${Number(r.pred_temp_15m).toFixed(1)}°C</td>
-        <td>${Number(r.pred_humidity_15m).toFixed(1)}%</td>
-        <td>${r.ai_label || ""}</td>
-        <td>${ledBadge("FAN", r.fan_state)}${ledBadge("AC", r.ac_state)}${ledBadge("LAMP", r.lamp_state)}</td>
+        <td class="mono"><strong>${fmtNum(r.temperature, 1, "°C")}</strong></td>
+        <td class="mono"><strong>${fmtNum(r.humidity, 1, "%")}</strong></td>
+        <td class="mono">${fmtNum(r.pred_temp_15m, 1, "°C")}</td>
+        <td class="mono">${fmtNum(r.pred_humidity_15m, 1, "%")}</td>
+        <td><span class="ai-status-pill ${st.cls}">${st.label}</span></td>
+        <td class="mono">${modelStr}</td>
+        <td class="mono">${fmtNum(r.inference_time_ms, 2, " ms")}</td>
+        <td class="mono">${ramStr === "N/A" ? "N/A" : `${ramStr} KB`}</td>
+        <td>${ledBadge("F", r.fan_state)}${ledBadge("A", r.ac_state)}${ledBadge("L", r.lamp_state)}</td>
       </tr>
-    `
-    )
+    `;
+    })
     .join("");
 }
 
@@ -261,8 +424,8 @@ function renderDeviceLogsTable(items) {
     .map(
       (log) => `
       <tr>
-        <td>#${log.id}</td>
-        <td>${formatTime(log.created_at)}</td>
+        <td class="mono">#${log.id}</td>
+        <td class="mono">${formatTime(log.created_at)}</td>
         <td><strong>LED ${log.device_name.toUpperCase()}</strong></td>
         <td><span class="pill ${log.state ? "pill-on" : "pill-off"}">${log.state ? "BẬT (ON)" : "TẮT (OFF)"}</span></td>
         <td>${log.source}</td>
@@ -287,12 +450,14 @@ async function fetchLatestAndHistory() {
   const hist = await histRes.json();
   const logs = await logsRes.json();
 
-  if (latest.reading) renderLatestReading(latest.reading);
+  renderLatestReading(latest.reading);
   if (latest.devices?.states) renderDevices(latest.devices.states);
   if (latest.stats) renderStats(latest.stats);
+  if (latest.analytics) renderAnalytics(latest.analytics);
 
-  renderSensorHistoryTable(hist.items);
-  setChartFromHistory(hist.items);
+  state.historyItems = hist.items || [];
+  renderSensorHistoryTable(state.historyItems);
+  renderActiveChart();
   renderDeviceLogsTable(logs.items);
 }
 
@@ -315,13 +480,6 @@ async function sendDeviceControl(device, newState) {
   showToast(`LED ${device.toUpperCase()} đã ${newState ? "BẬT" : "TẮT"}`);
 }
 
-async function simulateOnce() {
-  const res = await fetch("/api/simulate", { method: "POST" });
-  if (!res.ok) {
-    showToast("Không thể gửi dữ liệu giả lập");
-  }
-}
-
 function connectWebSocket() {
   const protocol = location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${protocol}://${location.host}/ws`);
@@ -341,19 +499,23 @@ function connectWebSocket() {
   ws.onmessage = async (event) => {
     const msg = JSON.parse(event.data);
     if (msg.type === "snapshot") {
-      if (msg.reading) renderLatestReading(msg.reading);
+      renderLatestReading(msg.reading);
       if (msg.devices) renderDevices(msg.devices);
       if (msg.stats) renderStats(msg.stats);
+      if (msg.analytics) renderAnalytics(msg.analytics);
     } else if (msg.type === "sensor_update") {
       renderLatestReading(msg.reading);
       renderDevices(msg.devices);
       renderStats(msg.stats);
-      pushChartPoint(msg.reading);
-      // Refresh history table silently
+      if (msg.analytics) renderAnalytics(msg.analytics);
       const limit = Number(el("historyLimit").value || 50);
       const histRes = await fetch(`/api/history?limit=${limit}`);
       const hist = await histRes.json();
-      renderSensorHistoryTable(hist.items);
+      state.historyItems = hist.items || [];
+      renderSensorHistoryTable(state.historyItems);
+      renderActiveChart();
+    } else if (msg.type === "analytics_update") {
+      if (msg.analytics) renderAnalytics(msg.analytics);
     } else if (msg.type === "device_update") {
       renderDevices(msg.devices);
       renderStats(msg.stats);
@@ -366,6 +528,29 @@ function connectWebSocket() {
       renderDeviceLogsTable(logs.items);
     }
   };
+}
+
+function parseOptionalNumber(id) {
+  const raw = el(id)?.value?.trim();
+  if (!raw) return null;
+  const num = Number(raw);
+  return Number.isNaN(num) ? null : num;
+}
+
+function parseOptionalStr(id) {
+  const raw = el(id)?.value?.trim();
+  return raw ? raw : null;
+}
+
+function switchModalTab(mtab) {
+  document.querySelectorAll(".modal-tab-btn").forEach((b) => {
+    const active = b.dataset.mtab === mtab;
+    b.classList.toggle("active", active);
+    b.setAttribute("aria-selected", String(active));
+  });
+  el("manualForm").classList.toggle("active", mtab === "manual");
+  el("csvPanel").classList.toggle("active", mtab === "csv");
+  el("evalForm").classList.toggle("active", mtab === "eval");
 }
 
 function bindEvents() {
@@ -392,33 +577,20 @@ function bindEvents() {
     ]);
   });
 
-  // Simulation controls
-  el("btnSimOnce").addEventListener("click", simulateOnce);
-
-  el("btnAutoSim").addEventListener("click", () => {
-    const btn = el("btnAutoSim");
-    const icon = el("iconAutoSim");
-    const label = el("textAutoSim");
-    if (state.autoSimTimer) {
-      clearInterval(state.autoSimTimer);
-      state.autoSimTimer = null;
-      btn.classList.remove("active");
-      btn.setAttribute("aria-pressed", "false");
-      if (label) label.textContent = "Chạy giả lập (3s)";
-      if (icon) icon.innerHTML = `<polygon points="6 4 20 12 6 20 6 4" />`;
-      showToast("Đã dừng giả lập tự động");
-    } else {
-      simulateOnce();
-      state.autoSimTimer = setInterval(simulateOnce, 3000);
-      btn.classList.add("active");
-      btn.setAttribute("aria-pressed", "true");
-      if (label) label.textContent = "Dừng giả lập";
-      if (icon) icon.innerHTML = `<rect x="6" y="6" width="12" height="12" rx="1.5" />`;
-      showToast("Đang chạy giả lập dữ liệu ESP32-S3 mỗi 3 giây");
-    }
+  // Chart mode switcher
+  document.querySelectorAll(".mode-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.chartMode = btn.dataset.chartMode;
+      document.querySelectorAll(".mode-btn").forEach((b) => {
+        const active = b === btn;
+        b.classList.toggle("active", active);
+        b.setAttribute("aria-selected", String(active));
+      });
+      renderActiveChart();
+    });
   });
 
-  // Tabs
+  // History tabs
   document.querySelectorAll(".tab-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       const tab = btn.dataset.tab;
@@ -439,17 +611,19 @@ function bindEvents() {
   el("deviceFilter").addEventListener("change", fetchLatestAndHistory);
   el("btnRefreshHistory").addEventListener("click", fetchLatestAndHistory);
 
-  // Modal Nạp dữ liệu (Nhập tay & CSV)
+  // Modal open/close
   const modal = el("ingestModal");
-  const openModal = () => {
+  const openModal = (tab = "manual") => {
+    switchModalTab(tab);
     modal.classList.remove("hidden");
-    el("inTemp")?.focus();
   };
   const closeModal = () => modal.classList.add("hidden");
 
-  el("btnOpenIngest").addEventListener("click", openModal);
+  el("btnOpenIngest").addEventListener("click", () => openModal("manual"));
+  el("btnOpenEvalTab").addEventListener("click", () => openModal("eval"));
   el("btnCloseIngest").addEventListener("click", closeModal);
   el("btnCancelManual").addEventListener("click", closeModal);
+  el("btnCancelEval").addEventListener("click", closeModal);
   modal.addEventListener("click", (e) => {
     if (e.target === modal) closeModal();
   });
@@ -460,27 +634,25 @@ function bindEvents() {
   });
 
   document.querySelectorAll(".modal-tab-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const mtab = btn.dataset.mtab;
-      document.querySelectorAll(".modal-tab-btn").forEach((b) => {
-        const active = b === btn;
-        b.classList.toggle("active", active);
-        b.setAttribute("aria-selected", String(active));
-      });
-      el("manualForm").classList.toggle("active", mtab === "manual");
-      el("csvPanel").classList.toggle("active", mtab === "csv");
-    });
+    btn.addEventListener("click", () => switchModalTab(btn.dataset.mtab));
   });
 
+  // Tab 1: Manual reading form
   el("manualForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const payload = {
-      device_id: el("inDeviceId").value.trim() || "esp32-s3-web",
+      device_id: parseOptionalStr("inDeviceId") || "esp32-s3-01",
       temperature: Number(el("inTemp").value),
       humidity: Number(el("inHum").value),
-      pred_temp_15m: Number(el("inPredTemp").value),
-      pred_humidity_15m: Number(el("inPredHum").value),
-      ai_label: el("inAiLabel").value.trim() || null,
+      pred_temp_15m: parseOptionalNumber("inPredTemp"),
+      pred_humidity_15m: parseOptionalNumber("inPredHum"),
+      ai_status: parseOptionalStr("inAiStatus"),
+      model_type: parseOptionalStr("inModelType"),
+      model_version: parseOptionalStr("inModelVersion"),
+      model_size_kb: parseOptionalNumber("inModelSizeKb"),
+      inference_time_ms: parseOptionalNumber("inInferenceMs"),
+      free_ram_kb: parseOptionalNumber("inFreeRamKb"),
+      inference_ram_kb: parseOptionalNumber("inInfRamKb"),
     };
 
     const res = await fetch("/api/sensor-data", {
@@ -491,26 +663,25 @@ function bindEvents() {
 
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      showToast(err.detail || "Lỗi khi nạp dữ liệu!");
+      showToast(err.detail || "Lỗi khi lưu dữ liệu!");
       return;
     }
 
-    showToast("Đã nạp dữ liệu thành công và lưu vào CSDL!");
+    showToast("Đã lưu mẫu đo thực nghiệm vào CSDL!");
+    el("manualForm").reset();
+    el("inDeviceId").value = "esp32-s3-01";
     closeModal();
   });
 
+  // Tab 2: CSV import
   el("btnDownloadSampleCsv").addEventListener("click", () => {
-    const sample = [
-      "device_id,temperature,humidity,pred_temp_15m,pred_humidity_15m,ai_label",
-      "esp32-s3-01,27.5,66.0,28.1,64.5,Môi trường dự báo ổn định",
-      "esp32-s3-01,28.4,64.2,29.3,62.8,Nhiệt độ có xu hướng tăng - Nên bật FAN",
-      "esp32-s3-01,30.2,61.5,31.4,60.0,Dự báo nóng - Nên bật AC / FAN",
-    ].join("\n");
-    const blob = new Blob(["\uFEFF" + sample], { type: "text/csv;charset=utf-8;" });
+    const header =
+      "created_at,device_id,temperature,humidity,pred_temp_15m,pred_humidity_15m,ai_status,inference_time_ms,model_type,model_version,model_size_kb,free_ram_kb,inference_ram_kb\n";
+    const blob = new Blob(["\uFEFF" + header], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "mau_du_lieu_esp32s3.csv";
+    a.download = "khung_du_lieu_esp32s3.csv";
     a.click();
     URL.revokeObjectURL(url);
   });
@@ -540,6 +711,41 @@ function bindEvents() {
     fileInput.value = "";
     closeModal();
     await fetchLatestAndHistory();
+  });
+
+  // Tab 3: Official Model Evaluation (FP32 / INT8)
+  el("evalForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const payload = {
+      model_type: el("evModelType").value,
+      model_version: parseOptionalStr("evModelVersion"),
+      model_size_kb: parseOptionalNumber("evModelSizeKb"),
+      avg_inference_ms: parseOptionalNumber("evAvgInfMs"),
+      mae_temp: parseOptionalNumber("evMaeTemp"),
+      rmse_temp: parseOptionalNumber("evRmseTemp"),
+      mae_humidity: parseOptionalNumber("evMaeHum"),
+      rmse_humidity: parseOptionalNumber("evRmseHum"),
+      inference_ram_kb: parseOptionalNumber("evInfRamKb"),
+      free_ram_kb: parseOptionalNumber("evFreeRamKb"),
+      sample_count: parseOptionalNumber("evSampleCount"),
+      note: el("evNote").value.trim(),
+    };
+
+    const res = await fetch("/api/ai/evaluation", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      showToast(err.detail || "Lỗi khi lưu kết quả đánh giá!");
+      return;
+    }
+
+    showToast(`Đã lưu kết quả đánh giá mô hình ${payload.model_type}!`);
+    el("evalForm").reset();
+    closeModal();
   });
 }
 
