@@ -1,755 +1,810 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ESP32-S3 Smart Environment &amp; Edge AI Dashboard</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
+  <title>AIoT Indoor Monitoring</title>
+  <script src="/static/vendor/chart.umd.js"></script>
+  <script src="/static/vendor/hammer.min.js"></script>
+  <script src="/static/vendor/chartjs-plugin-zoom.min.js"></script>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
-  <div class="app-shell">
-    <!-- Top Header -->
-    <header class="topbar" role="banner">
-      <div class="brand">
-        <div class="brand-icon" aria-hidden="true">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <div id="sidebarOverlay" class="sidebar-overlay hidden" aria-hidden="true"></div>
+
+  <div class="layout">
+    <!-- Sidebar Navigation (7 Pages) -->
+    <aside id="sidebar" class="sidebar" aria-label="Điều hướng chính">
+      <div class="sidebar-brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <rect x="4" y="4" width="16" height="16" rx="2" />
             <rect x="9" y="9" width="6" height="6" />
-            <path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3" />
+            <path d="M15 2v2M15 20v2M2 15h2M2 9h2M20 15h2M20 9h2M9 2v2M9 20v2" />
           </svg>
         </div>
-        <div class="brand-text">
-          <h1>ESP32-S3 Smart Environment &amp; Edge AI</h1>
-          <p class="subtitle">Cảm biến gần thực &middot; AI chạy trực tiếp trên ESP32-S3 &middot; Điều khiển 3 LED</p>
-        </div>
-      </div>
-
-      <div class="topbar-actions">
-        <div class="edge-badge" title="Web chỉ nhận, lưu, hiển thị và thống kê đánh giá; không chạy suy luận AI thay ESP32-S3">
-          <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-          </svg>
-          <span>AI on ESP32-S3 &middot; Không dùng số giả</span>
-        </div>
-
-        <div id="wsStatus" class="status-pill offline" role="status" aria-live="polite">
-          <span class="dot" aria-hidden="true"></span>
-          <span id="wsStatusText">Đang kết nối...</span>
-        </div>
-
-        <button id="btnOpenIngest" type="button" class="btn btn-success" title="Nạp dữ liệu thực nghiệm từ ESP32-S3, CSV hoặc kết quả đánh giá mô hình">
-          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 5v14M5 12h14" />
-          </svg>
-          <span>Nạp dữ liệu / Đánh giá</span>
-        </button>
-      </div>
-    </header>
-
-    <main class="main-content">
-      <!-- Row 1: 4 Scannable KPI Cards -->
-      <section class="grid-4" aria-label="Chỉ số cảm biến và dự báo AI">
-        <!-- 1. Nhiệt độ hiện tại -->
-        <article class="card kpi-card temp-card">
-          <div class="kpi-top">
-            <div class="kpi-title-group">
-              <span class="kpi-icon-wrap temp" aria-hidden="true">
-                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z" />
-                </svg>
-              </span>
-              <span class="card-label">Nhiệt độ hiện tại</span>
-            </div>
-            <span class="badge badge-live">Gần thực</span>
-          </div>
-          <div class="kpi-value">
-            <span id="valTemp" class="mono">N/A</span><span id="unitTemp" class="unit">°C</span>
-          </div>
-          <div class="kpi-meta">
-            <span>TB: <strong id="statAvgTemp" class="mono">N/A</strong></span>
-            <span>Min/Max: <strong id="statMinMaxTemp" class="mono">N/A</strong></span>
-          </div>
-        </article>
-
-        <!-- 2. Độ ẩm hiện tại -->
-        <article class="card kpi-card hum-card">
-          <div class="kpi-top">
-            <div class="kpi-title-group">
-              <span class="kpi-icon-wrap hum" aria-hidden="true">
-                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
-                </svg>
-              </span>
-              <span class="card-label">Độ ẩm hiện tại</span>
-            </div>
-            <span class="badge badge-live">Gần thực</span>
-          </div>
-          <div class="kpi-value">
-            <span id="valHum" class="mono">N/A</span><span id="unitHum" class="unit">%</span>
-          </div>
-          <div class="kpi-meta">
-            <span>TB: <strong id="statAvgHum" class="mono">N/A</strong></span>
-            <span>Min/Max: <strong id="statMinMaxHum" class="mono">N/A</strong></span>
-          </div>
-        </article>
-
-        <!-- 3. Dự báo AI Nhiệt độ (+15 phút) -->
-        <article class="card kpi-card ai-temp-card">
-          <div class="kpi-top">
-            <div class="kpi-title-group">
-              <span class="kpi-icon-wrap ai-temp" aria-hidden="true">
-                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <polyline points="22 7 13.5 15.5 8.5 10.5 2 17" />
-                  <polyline points="16 7 22 7 22 13" />
-                </svg>
-              </span>
-              <span class="card-label">Dự báo Nhiệt độ (+15p)</span>
-            </div>
-            <span class="badge badge-ai">ESP32-S3 AI</span>
-          </div>
-          <div class="kpi-value">
-            <span id="valPredTemp" class="mono">N/A</span><span id="unitPredTemp" class="unit">°C</span>
-          </div>
-          <div class="kpi-meta">
-            <span id="deltaTemp" class="delta neutral">Chênh lệch: N/A</span>
-          </div>
-        </article>
-
-        <!-- 4. Dự báo AI Độ ẩm (+15 phút) -->
-        <article class="card kpi-card ai-hum-card">
-          <div class="kpi-top">
-            <div class="kpi-title-group">
-              <span class="kpi-icon-wrap ai-hum" aria-hidden="true">
-                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
-                  <path d="M19 3v4M21 5h-4" />
-                </svg>
-              </span>
-              <span class="card-label">Dự báo Độ ẩm (+15p)</span>
-            </div>
-            <span class="badge badge-ai">ESP32-S3 AI</span>
-          </div>
-          <div class="kpi-value">
-            <span id="valPredHum" class="mono">N/A</span><span id="unitPredHum" class="unit">%</span>
-          </div>
-          <div class="kpi-meta">
-            <span id="deltaHum" class="delta neutral">Chênh lệch: N/A</span>
-          </div>
-        </article>
-      </section>
-
-      <!-- Row 2: Edge AI Telemetry on ESP32-S3 -->
-      <section class="card ai-telemetry-card" aria-label="Thông số suy luận AI trên ESP32-S3">
-        <div class="card-header">
-          <div class="card-heading">
-            <h2>Trạng thái &amp; Tài nguyên AI trên ESP32-S3</h2>
-            <p class="card-sub">Web chỉ nhận, lưu, hiển thị và thống kê đánh giá &mdash; các chỉ số chưa đo được hiển thị N/A</p>
-          </div>
-          <div class="db-meta">
-            <span class="meta-item">
-              <span>CSDL: <strong id="statTotalRecords" class="mono">0</strong> mẫu &middot; <strong id="statTotalLogs" class="mono">0</strong> lệnh LED</span>
-            </span>
-            <span class="meta-item">
-              <span>Cập nhật: <strong id="valLastUpdated" class="mono">N/A</strong></span>
-            </span>
-          </div>
-        </div>
-
-        <div class="telemetry-grid">
-          <div class="telemetry-item">
-            <span class="telemetry-label">Trạng thái AI</span>
-            <div class="telemetry-value-row">
-              <span id="valAiStatus" class="ai-status-pill na">N/A</span>
-            </div>
-            <span id="valAiLabel" class="telemetry-sub">Chưa nhận dữ liệu từ ESP32-S3</span>
-          </div>
-
-          <div class="telemetry-item">
-            <span class="telemetry-label">Thời gian suy luận (ESP32-S3)</span>
-            <div class="telemetry-value mono" id="valInferenceMs">N/A</div>
-            <span class="telemetry-sub">Đơn vị đo: ms / lần suy luận</span>
-          </div>
-
-          <div class="telemetry-item">
-            <span class="telemetry-label">Mô hình đang chạy</span>
-            <div class="telemetry-value mono" id="valModelType">N/A</div>
-            <span class="telemetry-sub">
-              Phiên bản: <strong id="valModelVersion" class="mono">N/A</strong> &middot;
-              Dung lượng: <strong id="valModelSize" class="mono">N/A</strong>
-            </span>
-          </div>
-
-          <div class="telemetry-item">
-            <span class="telemetry-label">RAM trống / RAM suy luận</span>
-            <div class="telemetry-value mono" id="valRamUsage">N/A</div>
-            <span class="telemetry-sub">
-              RAM trống: <strong id="valFreeRam" class="mono">N/A</strong> &middot;
-              RAM suy luận: <strong id="valInfRam" class="mono">N/A</strong>
-            </span>
-          </div>
-        </div>
-      </section>
-
-      <!-- Row 3: Charts Beside 3 LED Controls -->
-      <section class="grid-main">
-        <!-- Chart Card with 2 Switchable Views -->
-        <article class="card chart-card">
-          <div class="card-header chart-header-wrap">
-            <div class="card-heading">
-              <h2 id="chartTitle">Biểu đồ cảm biến &amp; Dự báo AI (+15 phút)</h2>
-              <p id="chartSubtitle" class="card-sub">Theo dõi Nhiệt độ / Độ ẩm thực tế và dự báo 15 phút nhận từ ESP32-S3</p>
-            </div>
-            <div class="chart-mode-tabs" role="tablist" aria-label="Chế độ biểu đồ">
-              <button type="button" class="mode-btn active" role="tab" aria-selected="true" data-chart-mode="live">
-                Gần thực
-              </button>
-              <button type="button" class="mode-btn" role="tab" aria-selected="false" data-chart-mode="compare">
-                Dự báo vs Thực tế (+15p)
-              </button>
-            </div>
-          </div>
-
-          <div class="chart-legend-note" aria-label="Chú thích đường biểu đồ">
-            <span class="legend-item"><i class="swatch solid temp" aria-hidden="true"></i>Nhiệt độ thực tế</span>
-            <span class="legend-item"><i class="swatch dashed pred-temp" aria-hidden="true"></i>Dự báo T+15p</span>
-            <span class="legend-item"><i class="swatch solid hum" aria-hidden="true"></i>Độ ẩm thực tế</span>
-            <span class="legend-item"><i class="swatch dashed pred-hum" aria-hidden="true"></i>Dự báo H+15p</span>
-          </div>
-
-          <div class="chart-wrap">
-            <canvas id="envChart" aria-label="Biểu đồ nhiệt độ, độ ẩm và dự báo AI 15 phút"></canvas>
-            <div id="chartEmptyNotice" class="chart-empty hidden">
-              <strong class="mono">N/A</strong>
-              <p id="chartEmptyText">Chưa có cặp dữ liệu ghép nối cách nhau 15 phút để so sánh dự báo với thực tế.</p>
-            </div>
-          </div>
-        </article>
-
-        <!-- 3 LED Control Panel -->
-        <article class="card control-card">
-          <div class="card-header">
-            <div class="card-heading">
-              <h2>Điều khiển 3 LED thiết bị</h2>
-              <p class="card-sub">Trạng thái đồng bộ trực tiếp với GPIO của ESP32-S3</p>
-            </div>
-          </div>
-
-          <div class="led-list">
-            <!-- LED FAN -->
-            <div class="led-item" id="card-fan">
-              <div class="led-left">
-                <div class="led-icon-box led-fan" id="bulb-fan" aria-hidden="true">
-                  <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M10.827 16.379a6.082 6.082 0 0 1-8.618-7.002l5.412 1.45a6.082 6.082 0 0 1 7.002-8.618l-1.45 5.412a6.082 6.082 0 0 1 8.618 7.002l-5.412-1.45a6.082 6.082 0 0 1-7.002 8.618l1.45-5.412Z" />
-                    <path d="M12 12v.01" />
-                  </svg>
-                </div>
-                <div class="led-info">
-                  <div class="led-title">LED FAN <span class="led-sub">(Quạt)</span></div>
-                  <div class="led-status-row">
-                    <span class="led-state-badge off" id="badge-fan">TẮT</span>
-                    <span class="led-status-text" id="status-fan">Đang TẮT (OFF)</span>
-                  </div>
-                </div>
-              </div>
-              <label class="switch" aria-label="Bật hoặc tắt LED FAN">
-                <input type="checkbox" id="toggle-fan" data-device="fan" />
-                <span class="slider"></span>
-              </label>
-            </div>
-
-            <!-- LED AC -->
-            <div class="led-item" id="card-ac">
-              <div class="led-left">
-                <div class="led-icon-box led-ac" id="bulb-ac" aria-hidden="true">
-                  <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <line x1="2" x2="22" y1="12" y2="12" />
-                    <line x1="12" x2="12" y1="2" y2="22" />
-                    <path d="m20 16-4-4 4-4" />
-                    <path d="m4 8 4 4-4 4" />
-                    <path d="m16 4-4 4-4-4" />
-                    <path d="m8 20 4-4 4 4" />
-                  </svg>
-                </div>
-                <div class="led-info">
-                  <div class="led-title">LED AC <span class="led-sub">(Điều hòa)</span></div>
-                  <div class="led-status-row">
-                    <span class="led-state-badge off" id="badge-ac">TẮT</span>
-                    <span class="led-status-text" id="status-ac">Đang TẮT (OFF)</span>
-                  </div>
-                </div>
-              </div>
-              <label class="switch" aria-label="Bật hoặc tắt LED AC">
-                <input type="checkbox" id="toggle-ac" data-device="ac" />
-                <span class="slider"></span>
-              </label>
-            </div>
-
-            <!-- LED LAMP -->
-            <div class="led-item" id="card-lamp">
-              <div class="led-left">
-                <div class="led-icon-box led-lamp" id="bulb-lamp" aria-hidden="true">
-                  <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" />
-                    <path d="M9 18h6" />
-                    <path d="M10 22h4" />
-                  </svg>
-                </div>
-                <div class="led-info">
-                  <div class="led-title">LED LAMP <span class="led-sub">(Đèn)</span></div>
-                  <div class="led-status-row">
-                    <span class="led-state-badge off" id="badge-lamp">TẮT</span>
-                    <span class="led-status-text" id="status-lamp">Đang TẮT (OFF)</span>
-                  </div>
-                </div>
-              </div>
-              <label class="switch" aria-label="Bật hoặc tắt LED LAMP">
-                <input type="checkbox" id="toggle-lamp" data-device="lamp" />
-                <span class="slider"></span>
-              </label>
-            </div>
-          </div>
-
-          <div class="quick-actions">
-            <button id="btnAllOn" type="button" class="btn btn-outline">
-              <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M18.36 6.64a9 9 0 1 1-12.73 0" />
-                <line x1="12" x2="12" y1="2" y2="12" />
-              </svg>
-              <span>Bật cả 3 LED</span>
-            </button>
-            <button id="btnAllOff" type="button" class="btn btn-outline danger">
-              <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="10" />
-                <path d="m15 9-6 6M9 9l6 6" />
-              </svg>
-              <span>Tắt cả 3 LED</span>
-            </button>
-          </div>
-        </article>
-      </section>
-
-      <!-- Row 4: Model Evaluation (MAE/RMSE) & FP32 vs INT8 Comparison -->
-      <section class="grid-eval" aria-label="Đánh giá mô hình AI và so sánh FP32 với INT8">
-        <!-- MAE / RMSE Evaluation Card -->
-        <article class="card eval-card">
-          <div class="card-header">
-            <div class="card-heading">
-              <h2>Chỉ số đánh giá mô hình (MAE &amp; RMSE)</h2>
-              <p class="card-sub">Tính từ kết quả đánh giá thực nghiệm hoặc ghép cặp thực tế +15 phút</p>
-            </div>
-            <span id="evalSourceBadge" class="badge badge-neutral">Chưa có dữ liệu</span>
-          </div>
-
-          <div class="metrics-grid">
-            <div class="metric-box temp-metric">
-              <span class="metric-label">MAE Nhiệt độ</span>
-              <div class="metric-value mono" id="valMaeTemp">N/A</div>
-              <span class="metric-unit">Sai số tuyệt đối TB (°C)</span>
-            </div>
-            <div class="metric-box temp-metric">
-              <span class="metric-label">RMSE Nhiệt độ</span>
-              <div class="metric-value mono" id="valRmseTemp">N/A</div>
-              <span class="metric-unit">Sai số toàn phương TB (°C)</span>
-            </div>
-            <div class="metric-box hum-metric">
-              <span class="metric-label">MAE Độ ẩm</span>
-              <div class="metric-value mono" id="valMaeHum">N/A</div>
-              <span class="metric-unit">Sai số tuyệt đối TB (%)</span>
-            </div>
-            <div class="metric-box hum-metric">
-              <span class="metric-label">RMSE Độ ẩm</span>
-              <div class="metric-value mono" id="valRmseHum">N/A</div>
-              <span class="metric-unit">Sai số toàn phương TB (%)</span>
-            </div>
-          </div>
-
-          <div class="eval-footer-note">
-            <span>Số cặp ghép dự báo &amp; thực tế (+15p): <strong id="valMatchedPairs" class="mono">0</strong></span>
-            <button id="btnOpenEvalTab" type="button" class="btn-link">+ Nhập kết quả đánh giá FP32 / INT8</button>
-          </div>
-        </article>
-
-        <!-- FP32 vs INT8 Performance Comparison Card -->
-        <article class="card compare-card">
-          <div class="card-header">
-            <div class="card-heading">
-              <h2>So sánh hiệu năng FP32 vs INT8</h2>
-              <p class="card-sub">Tự động cập nhật khi có dữ liệu đo thực tế từ ESP32-S3 hoặc bảng đánh giá</p>
-            </div>
-          </div>
-
-          <div class="table-wrap">
-            <table class="compare-table">
-              <thead>
-                <tr>
-                  <th>Chỉ tiêu đánh giá</th>
-                  <th>FP32</th>
-                  <th>INT8</th>
-                </tr>
-              </thead>
-              <tbody id="fp32Int8Body">
-                <tr>
-                  <td>Phiên bản mô hình</td>
-                  <td class="mono" id="cmp-fp32-version">N/A</td>
-                  <td class="mono" id="cmp-int8-version">N/A</td>
-                </tr>
-                <tr>
-                  <td>Dung lượng mô hình (KB)</td>
-                  <td class="mono" id="cmp-fp32-size">N/A</td>
-                  <td class="mono" id="cmp-int8-size">N/A</td>
-                </tr>
-                <tr>
-                  <td>Thời gian suy luận TB (ms)</td>
-                  <td class="mono" id="cmp-fp32-ms">N/A</td>
-                  <td class="mono" id="cmp-int8-ms">N/A</td>
-                </tr>
-                <tr>
-                  <td>RAM suy luận / RAM trống (KB)</td>
-                  <td class="mono" id="cmp-fp32-ram">N/A</td>
-                  <td class="mono" id="cmp-int8-ram">N/A</td>
-                </tr>
-                <tr>
-                  <td>MAE / RMSE Nhiệt độ (°C)</td>
-                  <td class="mono" id="cmp-fp32-temp-err">N/A</td>
-                  <td class="mono" id="cmp-int8-temp-err">N/A</td>
-                </tr>
-                <tr>
-                  <td>MAE / RMSE Độ ẩm (%)</td>
-                  <td class="mono" id="cmp-fp32-hum-err">N/A</td>
-                  <td class="mono" id="cmp-int8-hum-err">N/A</td>
-                </tr>
-                <tr>
-                  <td>Số mẫu thực nghiệm</td>
-                  <td class="mono" id="cmp-fp32-samples">N/A</td>
-                  <td class="mono" id="cmp-int8-samples">N/A</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </article>
-      </section>
-
-      <!-- Row 5: History & Device Status Logs -->
-      <section class="card history-card" aria-label="Lịch sử đo và trạng thái thiết bị">
-        <div class="history-header">
-          <div class="tabs" role="tablist">
-            <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="sensor-history">
-              <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M3 3v18h18" />
-                <path d="m19 9-5 5-4-4-3 3" />
-              </svg>
-              <span>Lịch sử đo &amp; Dự báo AI</span>
-            </button>
-            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="device-logs">
-              <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M12 20h9" />
-                <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
-              </svg>
-              <span>Lịch sử trạng thái thiết bị</span>
-            </button>
-          </div>
-
-          <div class="history-controls">
-            <label class="sr-only" for="historyLimit">Số bản ghi hiển thị</label>
-            <select id="historyLimit" class="select-input">
-              <option value="20">20 bản ghi gần nhất</option>
-              <option value="50" selected>50 bản ghi gần nhất</option>
-              <option value="100">100 bản ghi gần nhất</option>
-              <option value="300">300 bản ghi gần nhất</option>
-            </select>
-
-            <label class="sr-only" for="deviceFilter">Lọc theo thiết bị LED</label>
-            <select id="deviceFilter" class="select-input hidden">
-              <option value="">Tất cả thiết bị</option>
-              <option value="fan">Chỉ FAN</option>
-              <option value="ac">Chỉ AC</option>
-              <option value="lamp">Chỉ LAMP</option>
-            </select>
-
-            <button id="btnRefreshHistory" type="button" class="btn btn-secondary">
-              <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
-                <path d="M21 3v5h-5" />
-              </svg>
-              <span>Làm mới</span>
-            </button>
-
-            <a href="/api/history/export" class="btn btn-outline" download>
-              <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                <polyline points="7 10 12 15 17 10" />
-                <line x1="12" x2="12" y1="15" y2="3" />
-              </svg>
-              <span>Xuất CSV</span>
-            </a>
-          </div>
-        </div>
-
-        <!-- Tab 1: Sensor History Table -->
-        <div id="tab-sensor-history" class="tab-panel active" role="tabpanel">
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>#</th>
-                  <th>Thời gian</th>
-                  <th>Thiết bị</th>
-                  <th>Nhiệt độ</th>
-                  <th>Độ ẩm</th>
-                  <th>Dự báo T (+15p)</th>
-                  <th>Dự báo H (+15p)</th>
-                  <th>Trạng thái AI</th>
-                  <th>Mô hình</th>
-                  <th>Suy luận (ms)</th>
-                  <th>RAM (Trống/Dùng)</th>
-                  <th>3 LED</th>
-                </tr>
-              </thead>
-              <tbody id="sensorHistoryBody">
-                <tr>
-                  <td colspan="12" class="empty-cell">Chưa có dữ liệu thực nghiệm trong CSDL.</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <!-- Tab 2: Device Status Logs Table -->
-        <div id="tab-device-logs" class="tab-panel" role="tabpanel">
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>#</th>
-                  <th>Thời gian</th>
-                  <th>Thiết bị LED</th>
-                  <th>Trạng thái</th>
-                  <th>Nguồn</th>
-                  <th>Ghi chú</th>
-                </tr>
-              </thead>
-              <tbody id="deviceLogsBody">
-                <tr>
-                  <td colspan="6" class="empty-cell">Chưa có lịch sử điều khiển thiết bị.</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-    </main>
-  </div>
-
-  <!-- Modal Nạp dữ liệu thực nghiệm & Kết quả đánh giá mô hình -->
-  <div id="ingestModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="ingestModalTitle">
-    <div class="modal-box modal-wide">
-      <div class="modal-header">
         <div>
-          <h3 id="ingestModalTitle">Nạp dữ liệu thực nghiệm &amp; Đánh giá mô hình AI</h3>
-          <p class="card-sub">Bỏ trống các trường chưa đo được &mdash; hệ thống tự hiển thị N/A</p>
-        </div>
-        <button id="btnCloseIngest" type="button" class="icon-close" aria-label="Đóng hộp thoại">
-          <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M18 6 6 18M6 6l12 12" />
-          </svg>
-        </button>
-      </div>
-
-      <div class="modal-tabs" role="tablist">
-        <button type="button" class="modal-tab-btn active" role="tab" aria-selected="true" data-mtab="manual">
-          <span>Nhập mẫu đo</span>
-        </button>
-        <button type="button" class="modal-tab-btn" role="tab" aria-selected="false" data-mtab="csv">
-          <span>Nạp file CSV</span>
-        </button>
-        <button type="button" class="modal-tab-btn" role="tab" aria-selected="false" data-mtab="eval">
-          <span>Đánh giá FP32 / INT8</span>
-        </button>
-      </div>
-
-      <!-- Tab 1: Nhập thủ công mẫu đo -->
-      <form id="manualForm" class="modal-panel active">
-        <div class="form-grid">
-          <label class="field">
-            <span>Mã thiết bị</span>
-            <input type="text" id="inDeviceId" value="esp32-s3-01" required />
-          </label>
-
-          <label class="field">
-            <span>Trạng thái AI trên ESP32-S3</span>
-            <select id="inAiStatus" class="select-input">
-              <option value="">Chưa đo (N/A)</option>
-              <option value="initializing">Đang khởi tạo (chưa đủ 30p)</option>
-              <option value="ready_30m">Đã đủ 30 phút dữ liệu</option>
-              <option value="success">Inference thành công</option>
-              <option value="error">Lỗi suy luận</option>
-            </select>
-          </label>
-
-          <label class="field">
-            <span>Nhiệt độ hiện tại (°C) *</span>
-            <input type="number" step="0.1" id="inTemp" placeholder="VD: 28.5" min="-40" max="100" required />
-          </label>
-
-          <label class="field">
-            <span>Độ ẩm hiện tại (%) *</span>
-            <input type="number" step="0.1" id="inHum" placeholder="VD: 65.0" min="0" max="100" required />
-          </label>
-
-          <label class="field">
-            <span>Dự báo Nhiệt độ +15p (°C)</span>
-            <input type="number" step="0.1" id="inPredTemp" placeholder="Bỏ trống = N/A" min="-40" max="100" />
-          </label>
-
-          <label class="field">
-            <span>Dự báo Độ ẩm +15p (%)</span>
-            <input type="number" step="0.1" id="inPredHum" placeholder="Bỏ trống = N/A" min="0" max="100" />
-          </label>
-
-          <label class="field">
-            <span>Loại mô hình</span>
-            <select id="inModelType" class="select-input">
-              <option value="">Chưa đo (N/A)</option>
-              <option value="FP32">FP32</option>
-              <option value="INT8">INT8</option>
-            </select>
-          </label>
-
-          <label class="field">
-            <span>Phiên bản mô hình</span>
-            <input type="text" id="inModelVersion" placeholder="VD: v1.0 (bỏ trống = N/A)" />
-          </label>
-
-          <label class="field">
-            <span>Dung lượng mô hình (KB)</span>
-            <input type="number" step="0.1" id="inModelSizeKb" placeholder="Bỏ trống = N/A" min="0" />
-          </label>
-
-          <label class="field">
-            <span>Thời gian suy luận (ms)</span>
-            <input type="number" step="0.01" id="inInferenceMs" placeholder="Bỏ trống = N/A" min="0" />
-          </label>
-
-          <label class="field">
-            <span>RAM còn trống (KB)</span>
-            <input type="number" step="0.1" id="inFreeRamKb" placeholder="Bỏ trống = N/A" min="0" />
-          </label>
-
-          <label class="field">
-            <span>RAM dùng cho suy luận (KB)</span>
-            <input type="number" step="0.1" id="inInfRamKb" placeholder="Bỏ trống = N/A" min="0" />
-          </label>
-        </div>
-
-        <div class="modal-footer">
-          <button type="button" class="btn btn-outline" id="btnCancelManual">Hủy</button>
-          <button type="submit" class="btn btn-success">
-            <span>Lưu vào CSDL</span>
-          </button>
-        </div>
-      </form>
-
-      <!-- Tab 2: Nạp CSV -->
-      <div id="csvPanel" class="modal-panel">
-        <p class="csv-hint">
-          Chọn file <code>.csv</code> xuất từ ESP32-S3 hoặc từ Dashboard. Các cột hỗ trợ:
-          <code>created_at, device_id, temperature, humidity, pred_temp_15m, pred_humidity_15m, ai_status, inference_time_ms, model_type, model_version, model_size_kb, free_ram_kb, inference_ram_kb</code>.
-          Ô trống hoặc <code>N/A</code> được lưu là chưa đo.
-        </p>
-
-        <div class="file-drop">
-          <input type="file" id="csvFileInput" accept=".csv,text/csv" />
-        </div>
-
-        <div class="modal-footer">
-          <button type="button" class="btn btn-outline" id="btnDownloadSampleCsv">
-            <span>Tải khung CSV trống</span>
-          </button>
-          <button type="button" class="btn btn-success" id="btnUploadCsv">
-            <span>Nạp CSV vào CSDL</span>
-          </button>
+          <div class="brand-name">AIoT Indoor Monitoring</div>
+          <div class="brand-sub">ESP32-S3 &middot; NLinear INT8</div>
         </div>
       </div>
 
-      <!-- Tab 3: Nhập kết quả đánh giá mô hình FP32 / INT8 -->
-      <form id="evalForm" class="modal-panel">
-        <div class="form-grid">
-          <label class="field">
-            <span>Loại mô hình *</span>
-            <select id="evModelType" class="select-input" required>
-              <option value="FP32">FP32</option>
-              <option value="INT8">INT8</option>
-            </select>
-          </label>
+      <nav class="sidebar-nav">
+        <button type="button" class="nav-item active" data-page="overview">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>
+          <span>Tổng quan</span>
+        </button>
+        <button type="button" class="nav-item" data-page="monitor">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/></svg>
+          <span>Giám sát môi trường</span>
+        </button>
+        <button type="button" class="nav-item" data-page="ai">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"/><path d="M15 13a4.5 4.5 0 0 1-3-4 4.5 4.5 0 0 1-3 4"/></svg>
+          <span>Dự báo AI</span>
+        </button>
+        <button type="button" class="nav-item" data-page="edge-perf">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+          <span>Hiệu năng Edge AI</span>
+        </button>
+        <button type="button" class="nav-item" data-page="devices">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></svg>
+          <span>Điều khiển thiết bị</span>
+        </button>
+        <button type="button" class="nav-item" data-page="history">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>
+          <span>Lịch sử dữ liệu</span>
+        </button>
+        <button type="button" class="nav-item" data-page="settings">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+          <span>Cài đặt</span>
+        </button>
+      </nav>
 
-          <label class="field">
-            <span>Phiên bản mô hình</span>
-            <input type="text" id="evModelVersion" placeholder="VD: v1.0" />
-          </label>
+      <div class="sidebar-footer">
+        <div class="sidebar-meta-row">
+          <span>Mô hình chính thức</span>
+          <strong>NLinear INT8 · 62 tham số</strong>
+        </div>
+        <div class="sidebar-meta-row">
+          <span>Cảm biến I²C (8/9)</span>
+          <strong>SHT31 · BH1750</strong>
+        </div>
+      </div>
+    </aside>
 
-          <label class="field">
-            <span>Dung lượng mô hình (KB)</span>
-            <input type="number" step="0.1" id="evModelSizeKb" placeholder="Bỏ trống = N/A" min="0" />
-          </label>
-
-          <label class="field">
-            <span>Thời gian suy luận TB (ms)</span>
-            <input type="number" step="0.01" id="evAvgInfMs" placeholder="Bỏ trống = N/A" min="0" />
-          </label>
-
-          <label class="field">
-            <span>MAE Nhiệt độ (°C)</span>
-            <input type="number" step="0.001" id="evMaeTemp" placeholder="Bỏ trống = N/A" min="0" />
-          </label>
-
-          <label class="field">
-            <span>RMSE Nhiệt độ (°C)</span>
-            <input type="number" step="0.001" id="evRmseTemp" placeholder="Bỏ trống = N/A" min="0" />
-          </label>
-
-          <label class="field">
-            <span>MAE Độ ẩm (%)</span>
-            <input type="number" step="0.001" id="evMaeHum" placeholder="Bỏ trống = N/A" min="0" />
-          </label>
-
-          <label class="field">
-            <span>RMSE Độ ẩm (%)</span>
-            <input type="number" step="0.001" id="evRmseHum" placeholder="Bỏ trống = N/A" min="0" />
-          </label>
-
-          <label class="field">
-            <span>RAM suy luận (KB)</span>
-            <input type="number" step="0.1" id="evInfRamKb" placeholder="Bỏ trống = N/A" min="0" />
-          </label>
-
-          <label class="field">
-            <span>RAM còn trống (KB)</span>
-            <input type="number" step="0.1" id="evFreeRamKb" placeholder="Bỏ trống = N/A" min="0" />
-          </label>
-
-          <label class="field">
-            <span>Số mẫu kiểm thử</span>
-            <input type="number" step="1" id="evSampleCount" placeholder="Bỏ trống = N/A" min="0" />
-          </label>
-
-          <label class="field">
-            <span>Ghi chú đánh giá</span>
-            <input type="text" id="evNote" placeholder="VD: Đánh giá trên tập test 200 mẫu" />
-          </label>
+    <!-- Main Workspace -->
+    <div class="main-wrap">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="btnMobileMenu" type="button" class="icon-btn mobile-only" aria-label="Mở menu">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/></svg>
+          </button>
+          <div>
+            <h1 class="page-title">AIoT Indoor Monitoring</h1>
+            <p class="page-subtitle">Hệ thống giám sát và dự báo môi trường thông minh</p>
+            <p class="page-subtitle" id="replay-note" hidden>Đang phát lại số đo thật ngày 06/12/2026, giờ được dời sang hôm nay</p>
+            <script>
+              (function check() {
+                fetch('/api/latest').then(function (r) { return r.json(); }).then(function (d) {
+                  var id = ((d && d.reading) || {}).device_id || '';
+                  document.getElementById('replay-note').hidden = id.indexOf('phat-lai') !== 0;
+                }).catch(function () {});
+                setTimeout(check, 15000);
+              })();
+            </script>
+          </div>
         </div>
 
-        <div class="modal-footer">
-          <button type="button" class="btn btn-outline" id="btnCancelEval">Hủy</button>
-          <button type="submit" class="btn btn-success">
-            <span>Lưu kết quả đánh giá</span>
+        <div class="topbar-right">
+          <div class="status-group">
+            <div id="esp32Status" class="status-badge offline" title="Trạng thái kết nối board ESP32-S3">
+              <span class="status-dot"></span>
+              <span id="esp32StatusText">ESP32-S3: Chờ dữ liệu</span>
+            </div>
+            <div id="wsStatus" class="status-badge offline" title="Trạng thái kết nối WebSocket tới Server">
+              <span class="status-dot"></span>
+              <span id="wsStatusText">Server: Đang kết nối...</span>
+            </div>
+          </div>
+
+          <div class="clock-group">
+            <div class="clock-item">
+              <span class="clock-label">Hiện tại</span>
+              <span id="headerClock" class="mono clock-val">--:--:--</span>
+            </div>
+            <div class="clock-item">
+              <span class="clock-label">Cập nhật</span>
+              <span id="headerLastUpdate" class="mono clock-val">N/A</span>
+            </div>
+          </div>
+
+          <div class="mode-switch-wrap" role="group" aria-label="Chế độ vận hành">
+            <button id="btnModeAuto" type="button" class="mode-seg-btn active" data-mode="auto">Tự động</button>
+            <button id="btnModeManual" type="button" class="mode-seg-btn" data-mode="manual">Thủ công</button>
+          </div>
+
+          <button id="btnThemeToggle" type="button" class="icon-btn" title="Chuyển chế độ Sáng / Tối" aria-label="Đổi giao diện Sáng / Tối">
+            <svg id="themeIconSun" class="hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+            <svg id="themeIconMoon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
           </button>
         </div>
-      </form>
+      </header>
+
+      <main class="content">
+        <div id="sensorAlertBanner" class="alert-banner hidden" role="alert">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
+          <span id="sensorAlertText"></span>
+        </div>
+
+        <!-- SECTION A: REAL-TIME ENVIRONMENT -->
+        <section class="dash-section" data-sections="overview monitor">
+          <div class="section-head">
+            <div>
+              <h2>Môi trường thời gian thực</h2>
+              <p>Đo trực tiếp mỗi 5 giây từ cảm biến SHT31 (0x44) và BH1750 (0x23) trên I²C GPIO 8/9</p>
+            </div>
+          </div>
+
+          <div class="grid-3">
+            <article class="card metric-card">
+              <div class="metric-top">
+                <div class="metric-label-row">
+                  <span class="icon-badge temp">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/></svg>
+                  </span>
+                  <span>Nhiệt độ</span>
+                </div>
+                <span id="badgeSht30Temp" class="sensor-chip ok">SHT31 OK</span>
+              </div>
+              <div class="metric-main">
+                <span id="valTemp" class="metric-value mono">N/A</span>
+                <span class="metric-unit">°C</span>
+              </div>
+              <div id="sparkTemp" class="sparkline-box" aria-hidden="true"></div>
+              <div class="metric-foot">
+                <span>Min / Max hôm nay</span>
+                <strong id="dailyTempRange" class="mono">N/A</strong>
+              </div>
+            </article>
+
+            <article class="card metric-card">
+              <div class="metric-top">
+                <div class="metric-label-row">
+                  <span class="icon-badge hum">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/></svg>
+                  </span>
+                  <span>Độ ẩm</span>
+                </div>
+                <span id="badgeSht30Hum" class="sensor-chip ok">SHT31 OK</span>
+              </div>
+              <div class="metric-main">
+                <span id="valHum" class="metric-value mono">N/A</span>
+                <span class="metric-unit">%RH</span>
+              </div>
+              <div id="sparkHum" class="sparkline-box" aria-hidden="true"></div>
+              <div class="metric-foot">
+                <span>Min / Max hôm nay</span>
+                <strong id="dailyHumRange" class="mono">N/A</strong>
+              </div>
+            </article>
+
+            <article class="card metric-card">
+              <div class="metric-top">
+                <div class="metric-label-row">
+                  <span class="icon-badge light">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+                  </span>
+                  <span>Ánh sáng</span>
+                </div>
+                <span id="badgeBh1750" class="sensor-chip ok">BH1750 OK</span>
+              </div>
+              <div class="metric-main">
+                <span id="valLux" class="metric-value mono">N/A</span>
+                <span class="metric-unit">lux</span>
+              </div>
+              <div id="sparkLux" class="sparkline-box" aria-hidden="true"></div>
+              <div class="metric-foot">
+                <span>Min / Max hôm nay</span>
+                <strong id="dailyLuxRange" class="mono">N/A</strong>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <!-- SECTION B: AI FORECAST -->
+        <section class="dash-section" data-sections="overview ai">
+          <div class="section-head">
+            <div>
+              <h2>Dự báo AI tại t+15 phút</h2>
+              <p>NLinear INT8 (62 tham số) suy luận mỗi 60 giây; mỗi dự báo duy nhất gắn với <code>(device_id, boot_id, inference_id)</code></p>
+            </div>
+            <span id="valAiStatus" class="ai-pill initializing">Chờ dữ liệu</span>
+          </div>
+
+          <div class="grid-2">
+            <article class="card forecast-card">
+              <div class="metric-top">
+                <div class="metric-label-row">
+                  <span class="icon-badge ai">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/></svg>
+                  </span>
+                  <span>Nhiệt độ sau 15 phút</span>
+                </div>
+                <span id="trendTemp" class="trend-badge neutral">Ổn định</span>
+              </div>
+              <div class="metric-main">
+                <span id="valPredTemp" class="metric-value mono">N/A</span>
+                <span class="metric-unit">°C</span>
+              </div>
+              <div class="metric-foot">
+                <span id="deltaTemp" class="mono">Chênh lệch: N/A</span>
+                <span id="valPredTargetTemp" class="mono muted">Đích: N/A</span>
+              </div>
+            </article>
+
+            <article class="card forecast-card">
+              <div class="metric-top">
+                <div class="metric-label-row">
+                  <span class="icon-badge ai">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/></svg>
+                  </span>
+                  <span>Độ ẩm sau 15 phút</span>
+                </div>
+                <span id="trendHum" class="trend-badge neutral">Ổn định</span>
+              </div>
+              <div class="metric-main">
+                <span id="valPredHum" class="metric-value mono">N/A</span>
+                <span class="metric-unit">%RH</span>
+              </div>
+              <div class="metric-foot">
+                <span id="deltaHum" class="mono">Chênh lệch: N/A</span>
+                <span id="valPredTargetHum" class="mono muted">Đích: N/A</span>
+              </div>
+            </article>
+          </div>
+
+          <article class="card model-strip">
+            <div class="model-meta-grid">
+              <div class="meta-cell">
+                <span class="meta-k">Mô hình &amp; Phiên bản</span>
+                <strong id="valModelName">NLinear (nlinear_v1)</strong>
+              </div>
+              <div class="meta-cell">
+                <span class="meta-k">Lượng tử hóa</span>
+                <strong id="valModelType">INT8</strong>
+              </div>
+              <div class="meta-cell">
+                <span class="meta-k">Độ trễ suy luận</span>
+                <strong id="valInferenceMs" class="mono">N/A</strong>
+              </div>
+              <div class="meta-cell">
+                <span class="meta-k">Định danh suy luận</span>
+                <strong id="valInferenceUid" class="mono">N/A</strong>
+              </div>
+              <div class="meta-cell">
+                <span class="meta-k">Cửa sổ / Tầm dự báo</span>
+                <strong>30 phút → t+15p</strong>
+              </div>
+              <div class="meta-cell">
+                <span class="meta-k">Thời điểm suy luận</span>
+                <strong id="valLastInferenceAt" class="mono">N/A</strong>
+              </div>
+            </div>
+            <div class="ai-progress-row">
+              <div class="progress-label-row">
+                <span id="valAiProgressText">Tiến độ khởi tạo AI: 0/30 mẫu</span>
+                <span id="valAiDetailText" class="muted">Đang chờ dữ liệu SHT31</span>
+              </div>
+              <div class="progress-track">
+                <div id="aiProgressBar" class="progress-fill" style="width: 0%"></div>
+              </div>
+            </div>
+          </article>
+        </section>
+
+        <!-- SECTION C: INTERACTIVE CHARTS (also shown on AI Forecast page!) -->
+        <section class="dash-section" data-sections="overview monitor ai">
+          <div class="section-head wrap">
+            <div>
+              <h2>Biểu đồ thời gian thực &amp; Đối chiếu dự báo</h2>
+              <p>Mỗi điểm dự báo duy nhất (nét đứt) được đặt tại thời điểm đích <code>inference_timestamp + 15 phút</code>. Ánh sáng chỉ hiển thị đo thực BH1750.</p>
+            </div>
+            <div class="chart-toolbar">
+              <div class="range-pills" role="group" aria-label="Bộ lọc thời gian">
+                <button type="button" class="range-btn" data-range="30m">30p</button>
+                <button type="button" class="range-btn" data-range="1h">1g</button>
+                <button type="button" class="range-btn active" data-range="6h">6g</button>
+                <button type="button" class="range-btn" data-range="12h">12g</button>
+                <button type="button" class="range-btn" data-range="24h">24g</button>
+                <button type="button" class="range-btn" data-range="7d">7 ngày</button>
+              </div>
+              <button id="btnResetZoom" type="button" class="btn btn-outline btn-sm">Đặt lại zoom</button>
+              <a id="btnExportChartsCsv" href="/api/history/export?time_range=6h" class="btn btn-outline btn-sm">Xuất CSV</a>
+            </div>
+          </div>
+
+          <div class="charts-stack">
+            <article class="card chart-card">
+              <div class="chart-head">
+                <h3>1. Nhiệt độ thực tế vs Dự báo duy nhất tại t+15 phút (°C)</h3>
+                <div class="dataset-toggles">
+                  <label class="toggle-chip"><input type="checkbox" data-chart="temp" data-ds="0" checked /> Thực tế</label>
+                  <label class="toggle-chip"><input type="checkbox" data-chart="temp" data-ds="1" checked /> Dự báo t+15p</label>
+                </div>
+              </div>
+              <div class="chart-canvas-box"><canvas id="tempChart"></canvas></div>
+            </article>
+
+            <div class="grid-2">
+              <article class="card chart-card">
+                <div class="chart-head">
+                  <h3>2. Độ ẩm thực tế vs Dự báo duy nhất tại t+15 phút (%RH)</h3>
+                  <div class="dataset-toggles">
+                    <label class="toggle-chip"><input type="checkbox" data-chart="hum" data-ds="0" checked /> Thực tế</label>
+                    <label class="toggle-chip"><input type="checkbox" data-chart="hum" data-ds="1" checked /> Dự báo t+15p</label>
+                  </div>
+                </div>
+                <div class="chart-canvas-box"><canvas id="humChart"></canvas></div>
+              </article>
+
+              <article class="card chart-card" id="lightChartCard">
+                <div class="chart-head">
+                  <h3>3. Cường độ ánh sáng BH1750 (lux — không dự báo AI)</h3>
+                  <div class="dataset-toggles">
+                    <label class="toggle-chip"><input type="checkbox" data-chart="light" data-ds="0" checked /> Đo thực BH1750</label>
+                  </div>
+                </div>
+                <div class="chart-canvas-box"><canvas id="lightChart"></canvas></div>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        <!-- SECTION E: AI FORECAST ACCURACY EVALUATION (Unique predictions @ t+15m) -->
+        <section class="dash-section" data-sections="overview ai">
+          <div class="section-head wrap">
+            <div>
+              <h2>Đánh giá chất lượng dự báo AI tại mốc đích t+15 phút</h2>
+              <p>Chỉ tính trên các dự báo duy nhất có đồng bộ UTC, khớp với đo thực tại <code>t+15 phút</code> (dung sai <strong id="evalTolLabel">±5s</strong>). Không gộp lịch sử mô hình cũ.</p>
+            </div>
+            <div class="history-actions">
+              <select id="evalModelFilter" class="input-sm" title="Lọc theo phiên bản mô hình">
+                <option value="nlinear_v1" selected>nlinear_v1 (NLinear chính thức)</option>
+              </select>
+              <input id="evalDateFrom" type="datetime-local" class="input-sm" title="Từ thời điểm" />
+              <input id="evalDateTo" type="datetime-local" class="input-sm" title="Đến thời điểm" />
+              <button id="btnApplyEvalFilter" type="button" class="btn btn-outline btn-sm">Lọc đánh giá</button>
+            </div>
+          </div>
+
+          <div class="grid-4">
+            <article class="card mini-stat-card">
+              <span class="meta-k">Tổng dự báo duy nhất</span>
+              <strong id="evalTotalUnique" class="mono stat-big">0</strong>
+            </article>
+            <article class="card mini-stat-card">
+              <span class="meta-k">Đã đối chiếu (t+15p)</span>
+              <strong id="evalCount" class="mono stat-big text-online">0</strong>
+            </article>
+            <article class="card mini-stat-card">
+              <span class="meta-k">Đang chờ tới mốc t+15p</span>
+              <strong id="evalPending" class="mono stat-big text-ai">0</strong>
+            </article>
+            <article class="card mini-stat-card">
+              <span class="meta-k">Thiếu mốc đo / Chưa đồng bộ giờ</span>
+              <strong id="evalInvalid" class="mono stat-big muted">0</strong>
+            </article>
+          </div>
+
+          <div class="grid-3">
+            <article class="card perf-card">
+              <h3>Sai số Nhiệt độ (°C)</h3>
+              <div class="perf-grid">
+                <div><span>MAE</span><strong id="perfMaeT" class="mono">N/A</strong></div>
+                <div><span>MSE</span><strong id="perfMseT" class="mono">N/A</strong></div>
+                <div><span>RMSE</span><strong id="perfRmseT" class="mono">N/A</strong></div>
+                <div><span>R²</span><strong id="perfR2T" class="mono">N/A</strong></div>
+              </div>
+            </article>
+
+            <article class="card perf-card">
+              <h3>Sai số Độ ẩm (%RH)</h3>
+              <div class="perf-grid">
+                <div><span>MAE</span><strong id="perfMaeH" class="mono">N/A</strong></div>
+                <div><span>MSE</span><strong id="perfMseH" class="mono">N/A</strong></div>
+                <div><span>RMSE</span><strong id="perfRmseH" class="mono">N/A</strong></div>
+                <div><span>R²</span><strong id="perfR2H" class="mono">N/A</strong></div>
+              </div>
+            </article>
+
+            <article class="card perf-card">
+              <h3>Tỷ lệ dự báo đạt ngưỡng</h3>
+              <div class="perf-grid single-col">
+                <div><span>Nhiệt độ |sai số| &le; 0,2°C</span><strong id="perfTolT" class="mono">N/A</strong></div>
+                <div><span>Độ ẩm |sai số| &le; 1 điểm %RH</span><strong id="perfTolH" class="mono">N/A</strong></div>
+                <div><span>Đạt đồng thời cả hai ngưỡng</span><strong id="perfTolBoth" class="mono highlight">N/A</strong></div>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <!-- PAGE 4: DEDICATED EDGE AI PERFORMANCE MONITORING ("Hiệu năng Edge AI") -->
+        <section class="dash-section" data-sections="edge-perf">
+          <div class="section-head wrap">
+            <div>
+              <h2>Hiệu năng Edge AI trên ESP32-S3</h2>
+              <p>Số liệu thực đo từ phần cứng ESP32-S3. Thống kê độ trễ chỉ tính trên các sự kiện suy luận duy nhất (không tính bản tin truyền lại 5s).</p>
+            </div>
+            <button id="btnRefreshEdgePerf" type="button" class="btn btn-outline btn-sm">Làm mới thông số</button>
+          </div>
+
+          <div class="grid-2">
+            <!-- Model Info -->
+            <article class="card perf-card">
+              <h3>1. Thông tin mô hình triển khai chính thức</h3>
+              <div class="kv-list">
+                <div><span>Tên mô hình</span><strong id="epModelName">NLinear</strong></div>
+                <div><span>Phiên bản</span><strong id="epModelVersion" class="mono">nlinear_v1</strong></div>
+                <div><span>Lượng tử hóa</span><strong id="epQuant">Full Integer INT8</strong></div>
+                <div><span>Số lượng tham số</span><strong id="epParams" class="mono">62</strong></div>
+                <div><span>Kích thước tệp mô hình (.tflite)</span><strong id="epModelSize" class="mono">—</strong></div>
+                <div><span>Kích thước đầu vào / đầu ra</span><strong id="epShapes" class="mono">(1, 30, 2) &rarr; (1, 2)</strong></div>
+                <div><span>Chu kỳ lấy mẫu / Tầm dự báo</span><strong>60 giây / 15 phút</strong></div>
+              </div>
+            </article>
+
+            <!-- Runtime Latency -->
+            <article class="card perf-card">
+              <h3>2. Thời gian suy luận (Unique Inference Events)</h3>
+              <div class="kv-list">
+                <div><span>Độ trễ gần nhất</span><strong id="epLatLatest" class="mono">N/A</strong></div>
+                <div><span>Trung bình (Mean)</span><strong id="epLatAvg" class="mono">N/A</strong></div>
+                <div><span>Tối thiểu (Min)</span><strong id="epLatMin" class="mono">N/A</strong></div>
+                <div><span>Trung vị (Median / P50)</span><strong id="epLatMed" class="mono">N/A</strong></div>
+                <div><span>Phân vị 95 (P95)</span><strong id="epLatP95" class="mono">N/A</strong></div>
+                <div><span>Tối đa (Max)</span><strong id="epLatMax" class="mono">N/A</strong></div>
+                <div><span>Số lần suy luận thành công / lỗi</span><strong id="epInfCounts" class="mono">0 / N/A</strong></div>
+              </div>
+            </article>
+
+            <!-- Memory Separation -->
+            <article class="card perf-card">
+              <h3>3. Bộ nhớ &amp; Phân vùng ứng dụng (Phân tách độc lập)</h3>
+              <div class="kv-list">
+                <div><span>Tensor Arena đã cấp phát</span><strong id="epArenaAlloc" class="mono">N/A</strong></div>
+                <div><span>Tensor Arena thực tế sử dụng</span><strong id="epArenaUsed" class="mono">N/A</strong></div>
+                <div><span>Hiệu suất sử dụng Tensor Arena</span><strong id="epArenaPct" class="mono">N/A</strong></div>
+                <div><span>RAM Heap trống hiện tại (Free Heap)</span><strong id="epFreeHeap" class="mono">N/A</strong></div>
+                <div><span>RAM Heap trống thấp nhất (Min Free Heap)</span><strong id="epMinHeap" class="mono">N/A</strong></div>
+                <div><span>Kích thước Flash Firmware (Sketch)</span><strong id="epFlashSketch" class="mono">N/A</strong></div>
+                <div><span>Vùng trống phân vùng Flash ứng dụng</span><strong id="epFlashFree" class="mono">N/A</strong></div>
+              </div>
+            </article>
+
+            <!-- ESP32-S3 Telemetry -->
+            <article class="card perf-card">
+              <h3>4. Thông tin vận hành ESP32-S3</h3>
+              <div class="kv-list">
+                <div><span>Boot ID hiện tại</span><strong id="epBootId" class="mono">N/A</strong></div>
+                <div><span>Đồng bộ đồng hồ UTC (NTP)</span><strong id="epTimeSync">N/A</strong></div>
+                <div><span>Tần số CPU</span><strong id="epCpuFreq" class="mono">N/A</strong></div>
+                <div><span>Cường độ tín hiệu Wi-Fi (RSSI)</span><strong id="epRssi" class="mono">N/A</strong></div>
+                <div><span>Thời gian hoạt động (Uptime)</span><strong id="epUptime" class="mono">N/A</strong></div>
+                <div><span>Suy luận thành công gần nhất</span><strong id="epLastInf" class="mono">N/A</strong></div>
+                <div><span>Giao tiếp Server gần nhất</span><strong id="epLastComm" class="mono">N/A</strong></div>
+              </div>
+            </article>
+          </div>
+
+          <!-- Section 7: Edge AI vs Server AI Benchmark Comparison -->
+          <article class="card settings-card">
+            <div class="section-head wrap">
+              <div>
+                <h3>5. Đối chiếu Edge AI (ESP32-S3) vs Server AI (Nhập CSV Benchmark tùy chọn)</h3>
+                <p>Hỗ trợ nhập kết quả từ <code>ai/benchmark_http.py</code> (các cột <code>invoke_ms</code>, <code>pipeline_ms</code>, <code>http_ms</code>). Phân biệt rõ Localhost, LAN, Cloud và Phần cứng ESP32-S3.</p>
+              </div>
+              <div class="history-actions">
+                <button id="btnLoadLocalBenchmark" type="button" class="btn btn-outline btn-sm">Nạp CSV Localhost có sẵn</button>
+              </div>
+            </div>
+
+            <form id="benchmarkImportForm" class="bench-import-bar">
+              <input id="benchLabel" type="text" placeholder="Nhãn (VD: FastAPI Server LAN)" value="Server FastAPI Benchmark" required />
+              <select id="benchEnvType">
+                <option value="localhost">Localhost (127.0.0.1 — Loopback nội bộ, KHÔNG phải mạng ESP32)</option>
+                <option value="lan">Mạng nội bộ (LAN HTTP)</option>
+                <option value="cloud">Đám mây (Cloud HTTP)</option>
+                <option value="esp32_hardware">Phần cứng ESP32-S3</option>
+              </select>
+              <input id="benchCsvFile" type="file" accept=".csv,text/csv" required />
+              <button type="submit" class="btn btn-primary btn-sm">Nhập CSV Benchmark</button>
+            </form>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Nhãn phép đo</th>
+                    <th>Môi trường</th>
+                    <th>Số mẫu</th>
+                    <th>Suy luận mô hình (invoke_ms TB / P95)</th>
+                    <th>Tiền &amp; hậu xử lý TB</th>
+                    <th>Tổng Pipeline TB</th>
+                    <th>End-to-End (http_ms TB / P95)</th>
+                    <th>Chi phí HTTP/IPC TB</th>
+                    <th>Ghi chú kỹ thuật</th>
+                  </tr>
+                </thead>
+                <tbody id="benchmarkTableBody">
+                  <tr><td colspan="9" class="empty-cell">Chưa nhập dữ liệu benchmark so sánh.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </article>
+        </section>
+
+        <!-- SECTION D: SMART DEVICE CONTROL -->
+        <section class="dash-section" data-sections="overview devices">
+          <div class="section-head wrap">
+            <div>
+              <h2>Điều khiển thiết bị thông minh</h2>
+              <p id="deviceModeBanner">Chế độ Tự động: ESP32-S3 tự quyết định cục bộ theo dự báo NLinear &amp; ánh sáng BH1750 (khôi phục từ NVS khi mất điện).</p>
+            </div>
+          </div>
+
+          <div class="grid-3">
+            <article id="card-fan" class="card device-card">
+              <div class="device-top">
+                <div class="device-title-wrap">
+                  <div id="iconBox-fan" class="device-icon-box">
+                    <svg id="svg-fan" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.827 16.379a6.082 6.082 0 0 1-8.618-7.002l5.412 1.45a6.082 6.082 0 0 1 7.002-8.618l-1.45 5.412a6.082 6.082 0 0 1 8.618 7.002l-5.412-1.45a6.082 6.082 0 0 1-7.002 8.618l1.45-5.412Z"/><path d="M12 12v.01"/></svg>
+                  </div>
+                  <div>
+                    <h3 id="name-fan">Quạt</h3>
+                    <span class="gpio-tag mono">GPIO 4 · Active-High</span>
+                  </div>
+                </div>
+                <label class="switch">
+                  <input id="toggle-fan" type="checkbox" aria-label="Bật tắt Quạt" />
+                  <span class="slider"></span>
+                </label>
+              </div>
+              <div class="device-states-row">
+                <span id="modeBadge-fan" class="mini-pill">Tự động</span>
+                <span id="syncBadge-fan" class="mini-pill ok">Đã đồng bộ</span>
+              </div>
+              <div class="device-detail-grid">
+                <div><span class="muted">Yêu cầu:</span> <strong id="req-fan" class="mono">OFF</strong></div>
+                <div><span class="muted">Thực tế:</span> <strong id="act-fan" class="mono">N/A</strong></div>
+              </div>
+              <div class="device-reason" id="reason-fan">Chưa có lý do chuyển mạch.</div>
+              <div class="device-time muted mono">Đổi trạng thái: <span id="time-fan">N/A</span></div>
+            </article>
+
+            <article id="card-ac" class="card device-card">
+              <div class="device-top">
+                <div class="device-title-wrap">
+                  <div id="iconBox-ac" class="device-icon-box">
+                    <svg id="svg-ac" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="2" x2="22" y1="12" y2="12"/><line x1="12" x2="12" y1="2" y2="22"/><path d="m20 16-4-4 4-4"/><path d="m4 8 4 4-4 4"/><path d="m16 4-4 4-4-4"/><path d="m8 20 4-4 4 4"/></svg>
+                  </div>
+                  <div>
+                    <h3 id="name-ac">Điều hòa</h3>
+                    <span class="gpio-tag mono">GPIO 5 · Active-High</span>
+                  </div>
+                </div>
+                <label class="switch">
+                  <input id="toggle-ac" type="checkbox" aria-label="Bật tắt Điều hòa" />
+                  <span class="slider"></span>
+                </label>
+              </div>
+              <div class="device-states-row">
+                <span id="modeBadge-ac" class="mini-pill">Tự động</span>
+                <span id="syncBadge-ac" class="mini-pill ok">Đã đồng bộ</span>
+              </div>
+              <div class="device-detail-grid">
+                <div><span class="muted">Yêu cầu:</span> <strong id="req-ac" class="mono">OFF</strong></div>
+                <div><span class="muted">Thực tế:</span> <strong id="act-ac" class="mono">N/A</strong></div>
+              </div>
+              <div class="device-reason" id="reason-ac">Chưa có lý do chuyển mạch.</div>
+              <div class="device-time muted mono">Đổi trạng thái: <span id="time-ac">N/A</span></div>
+            </article>
+
+            <article id="card-lamp" class="card device-card">
+              <div class="device-top">
+                <div class="device-title-wrap">
+                  <div id="iconBox-lamp" class="device-icon-box">
+                    <svg id="svg-lamp" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg>
+                  </div>
+                  <div>
+                    <h3 id="name-lamp">Đèn</h3>
+                    <span class="gpio-tag mono">GPIO 6 · Active-High</span>
+                  </div>
+                </div>
+                <label class="switch">
+                  <input id="toggle-lamp" type="checkbox" aria-label="Bật tắt Đèn" />
+                  <span class="slider"></span>
+                </label>
+              </div>
+              <div class="device-states-row">
+                <span id="modeBadge-lamp" class="mini-pill">Tự động</span>
+                <span id="syncBadge-lamp" class="mini-pill ok">Đã đồng bộ</span>
+              </div>
+              <div class="device-detail-grid">
+                <div><span class="muted">Yêu cầu:</span> <strong id="req-lamp" class="mono">OFF</strong></div>
+                <div><span class="muted">Thực tế:</span> <strong id="act-lamp" class="mono">N/A</strong></div>
+              </div>
+              <div class="device-reason" id="reason-lamp">Chưa có lý do chuyển mạch.</div>
+              <div class="device-time muted mono">Đổi trạng thái: <span id="time-lamp">N/A</span></div>
+            </article>
+          </div>
+        </section>
+
+        <!-- DEVICE LOGS -->
+        <section class="dash-section" data-sections="devices">
+          <div class="section-head">
+            <div>
+              <h3>Nhật ký chuyển mạch thiết bị</h3>
+              <p>Ghi nhận mọi thay đổi trạng thái từ Tự động trên ESP32-S3 hoặc Thủ công từ Web</p>
+            </div>
+            <select id="deviceFilter" class="input-sm">
+              <option value="">Tất cả thiết bị</option>
+              <option value="fan">Quạt</option>
+              <option value="ac">Điều hòa</option>
+              <option value="lamp">Đèn</option>
+            </select>
+          </div>
+          <article class="card table-card">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Thời gian</th>
+                    <th>Thiết bị</th>
+                    <th>Trạng thái</th>
+                    <th>Chế độ</th>
+                    <th>Nguồn</th>
+                    <th>Lý do</th>
+                  </tr>
+                </thead>
+                <tbody id="deviceLogsBody">
+                  <tr><td colspan="6" class="empty-cell">Chưa có nhật ký thiết bị.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </article>
+        </section>
+
+        <!-- PAGE 6: HISTORY TABLE -->
+        <section class="dash-section" data-sections="history">
+          <div class="section-head wrap">
+            <div>
+              <h2>Lịch sử dữ liệu cảm biến &amp; dự báo</h2>
+              <p>Cảm biến lưu mỗi 5 giây (<code>sensor_readings</code>); dự báo AI duy nhất lưu riêng trong <code>ai_predictions</code></p>
+            </div>
+            <div class="history-actions">
+              <select id="historyRange" class="input-sm">
+                <option value="">Tất cả thời gian</option>
+                <option value="30m">30 phút qua</option>
+                <option value="1h">1 giờ qua</option>
+                <option value="6h">6 giờ qua</option>
+                <option value="12h">12 giờ qua</option>
+                <option value="24h">24 giờ qua</option>
+                <option value="7d">7 ngày qua</option>
+              </select>
+              <select id="historyLimit" class="input-sm">
+                <option value="50">50 dòng</option>
+                <option value="150" selected>150 dòng</option>
+                <option value="500">500 dòng</option>
+              </select>
+              <button id="btnRefreshHistory" type="button" class="btn btn-outline btn-sm">Làm mới</button>
+              <a id="btnExportHistoryCsv" href="/api/history/export?limit=1000" class="btn btn-primary btn-sm">Xuất CSV Cảm biến &amp; Telemetry</a>
+              <a id="btnExportPredsCsv" href="/api/predictions/export?limit=1000" class="btn btn-outline btn-sm">Xuất CSV Dự báo duy nhất</a>
+            </div>
+          </div>
+
+          <article class="card table-card">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Thời gian</th>
+                    <th>Inference ID</th>
+                    <th>Nhiệt độ</th>
+                    <th>Độ ẩm</th>
+                    <th>Ánh sáng</th>
+                    <th>Dự báo T+15p</th>
+                    <th>Dự báo RH+15p</th>
+                    <th>Mốc đích dự báo</th>
+                    <th>Quạt</th>
+                    <th>Điều hòa</th>
+                    <th>Đèn</th>
+                    <th>Chế độ</th>
+                  </tr>
+                </thead>
+                <tbody id="historyBody">
+                  <tr><td colspan="12" class="empty-cell">Chưa có bản ghi lịch sử.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </article>
+        </section>
+
+        <!-- PAGE 7: SETTINGS -->
+        <section class="dash-section" data-sections="settings">
+          <div class="section-head">
+            <div>
+              <h2>Cài đặt ngưỡng điều khiển &amp; đánh giá</h2>
+              <p>Lưu trữ trong SQLite và đồng bộ xuống NVS của ESP32-S3 để duy trì hoạt động khi mất mạng hoặc khởi động lại.</p>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <article class="card settings-card">
+              <h3>Ngưỡng tự động, Độ trễ (Hysteresis) &amp; Đối chiếu AI</h3>
+              <form id="settingsForm" class="settings-form">
+                <div class="form-group-title">Quạt (GPIO 4)</div>
+                <div class="form-row-2">
+                  <label>Bật khi T dự báo &ge; (°C)<input id="cfgFanTempOn" type="number" step="0.1" required /></label>
+                  <label>Tắt khi T dự báo &le; (°C)<input id="cfgFanTempOff" type="number" step="0.1" required /></label>
+                  <label>Bật khi RH dự báo &ge; (%RH)<input id="cfgFanHumOn" type="number" step="0.5" required /></label>
+                  <label>Tắt khi RH dự báo &le; (%RH)<input id="cfgFanHumOff" type="number" step="0.5" required /></label>
+                </div>
+
+                <div class="form-group-title">Điều hòa (GPIO 5)</div>
+                <div class="form-row-2">
+                  <label>Bật khi T dự báo &ge; (°C)<input id="cfgAcTempOn" type="number" step="0.1" required /></label>
+                  <label>Tắt khi T dự báo &le; (°C)<input id="cfgAcTempOff" type="number" step="0.1" required /></label>
+                </div>
+
+                <div class="form-group-title">Đèn (GPIO 6 — dùng BH1750 thời gian thực)</div>
+                <div class="form-row-2">
+                  <label>Bật khi ánh sáng &le; (lux)<input id="cfgLampLuxOn" type="number" step="1" required /></label>
+                  <label>Tắt khi ánh sáng &ge; (lux)<input id="cfgLampLuxOff" type="number" step="1" required /></label>
+                </div>
+
+                <div class="form-group-title">Đánh giá AI, Tên thiết bị &amp; Giao diện</div>
+                <div class="form-row-3">
+                  <label>Tên Quạt<input id="cfgNameFan" type="text" maxlength="40" required /></label>
+                  <label>Tên Điều hòa<input id="cfgNameAc" type="text" maxlength="40" required /></label>
+                  <label>Tên Đèn<input id="cfgNameLamp" type="text" maxlength="40" required /></label>
+                </div>
+                <div class="form-row-3">
+                  <label>Dung sai khớp t+15p (± giây)<input id="cfgEvalTolSec" type="number" step="1" min="1" max="600" required /></label>
+                  <label>Giao diện
+                    <select id="cfgTheme">
+                      <option value="light">Sáng (Light)</option>
+                      <option value="dark">Tối (Dark)</option>
+                    </select>
+                  </label>
+                  <label>Chế độ vận hành
+                    <select id="cfgMode">
+                      <option value="auto">Tự động (ESP32-S3)</option>
+                      <option value="manual">Thủ công (Web)</option>
+                    </select>
+                  </label>
+                </div>
+
+                <div class="form-actions">
+                  <span id="cfgVersionInfo" class="muted mono">Config v1</span>
+                  <button type="submit" class="btn btn-primary">Lưu &amp; Đồng bộ cấu hình</button>
+                </div>
+              </form>
+            </article>
+
+            <article class="card settings-card">
+              <h3>Thông số kiến trúc chuẩn</h3>
+              <ul class="info-list">
+                <li><strong>Vi điều khiển:</strong> ESP32-S3 Dev Module · I²C SDA GPIO 8, SCL GPIO 9</li>
+                <li><strong>Cảm biến:</strong> SHT31 (0x44 — Nhiệt độ &amp; Độ ẩm), BH1750 (0x23 — Ánh sáng lux độc lập)</li>
+                <li><strong>Thiết bị Active-High:</strong> Quạt GPIO 4, Điều hòa GPIO 5, Đèn GPIO 6</li>
+                <li><strong>Mô hình Edge AI chính thức:</strong> <code>NLinear</code> (<code>nlinear_v1</code>) · Full Integer INT8 · 62 tham số · Tệp TFLite 3.104 bytes (3,03 KiB) · Đầu vào <code>(1, 30, 2)</code> → Đầu ra <code>(1, 2)</code></li>
+                <li><strong>Chống trùng lặp dự báo:</strong> Khóa duy nhất <code>(device_id, boot_id, inference_id)</code> giữ cố định <code>inference_timestamp</code> và <code>forecast_target_at = t + 15 phút</code> qua mọi bản tin truyền lại 5 giây.</li>
+                <li><strong>Khôi phục sau mất điện:</strong> ESP32-S3 lưu chế độ và ngưỡng vào Flash NVS (<code>Preferences</code>) để vận hành tự động ngay cả khi khởi động lại lúc mất mạng.</li>
+              </ul>
+            </article>
+          </div>
+        </section>
+      </main>
     </div>
   </div>
 
