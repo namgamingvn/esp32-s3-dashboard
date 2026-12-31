@@ -232,7 +232,7 @@ def _connection_info(latest: Optional[Dict[str, Any]]) -> Dict[str, Any]:
 
 @app.get("/", include_in_schema=False)
 async def serve_index():
-    return FileResponse(STATIC_DIR / "index.html")
+    return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
 
 
 @app.post("/api/sensor-data")

@@ -82,16 +82,6 @@
           <div>
             <h1 class="page-title">AIoT Indoor Monitoring</h1>
             <p class="page-subtitle">Hệ thống giám sát và dự báo môi trường thông minh</p>
-            <p class="page-subtitle" id="replay-note" hidden>Đang phát lại số đo thật ngày 06/12/2026, giờ được dời sang hôm nay</p>
-            <script>
-              (function check() {
-                fetch('/api/latest').then(function (r) { return r.json(); }).then(function (d) {
-                  var id = ((d && d.reading) || {}).device_id || '';
-                  document.getElementById('replay-note').hidden = id.indexOf('phat-lai') !== 0;
-                }).catch(function () {});
-                setTimeout(check, 15000);
-              })();
-            </script>
           </div>
         </div>
 
